@@ -82,12 +82,13 @@ The evaluation verifies manifest and file hashes, then writes CER/WER, paired in
 
 `training/dataset_smoke_manifest.json` is a hash-only, one-identity-per-split smoke artifact (not evaluation evidence). Recreate it from a clean workspace with `python -m training.dataset --output data/synthetic-smoke-refresh --manifest-output training/dataset_smoke_manifest.json --identities-per-split 1 --seed 42`.
 
-For reproducible installs, `uv.lock` is the resolver lock and the exported `requirements.lock` and `requirements-dev.lock` contain hashes enforced by Docker and CI. Regenerate them after changing dependencies with:
+For reproducible installs, `uv.lock` is the resolver lock and the exported `requirements.lock` and `requirements-dev.lock` contain hashes enforced by Docker and CI. The CPU Docker image uses a separate Linux lock with CPU-only PyTorch wheels to avoid bundling unused CUDA libraries; the GPU image uses `requirements.lock`. Regenerate the locks after changing dependencies with:
 
 ```bash
 uv lock --python 3.11
 uv export --python 3.11 --no-dev --no-emit-project --format requirements.txt --output-file requirements.lock
 uv export --python 3.11 --all-extras --no-emit-project --format requirements.txt --output-file requirements-dev.lock
+uv pip compile pyproject.toml --python-version 3.11 --python-platform x86_64-manylinux_2_28 --generate-hashes --no-header --no-emit-package verifylens --index-url https://pypi.org/simple --extra-index-url https://download.pytorch.org/whl/cpu --emit-index-url --output-file requirements-cpu-linux.lock
 ```
 
 Install development dependencies with `python -m pip install --require-hashes -r requirements-dev.lock`, then install the project with `python -m pip install --no-deps --no-build-isolation -e .`. Install the development hooks with `pre-commit install`; CI runs those hooks, strict mypy, dependency audit, and the test suite.

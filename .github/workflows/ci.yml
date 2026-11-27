@@ -22,7 +22,13 @@ jobs:
       - name: Install VerifyLens without resolving dependencies
         run: python -m pip install --no-deps --no-build-isolation -e .
       - name: Verify committed dependency locks
-        run: uv lock --check --python 3.11
+        run: |
+          uv lock --check --python 3.11
+          uv pip compile pyproject.toml --python-version 3.11 --python-platform x86_64-manylinux_2_28 \
+            --generate-hashes --no-header --no-emit-package verifylens \
+            --index-url https://pypi.org/simple --extra-index-url https://download.pytorch.org/whl/cpu \
+            --emit-index-url --output-file requirements-cpu-linux.lock
+          git diff --exit-code -- uv.lock requirements-cpu-linux.lock
       - name: Audit all dependencies and generate runtime CycloneDX SBOM
         run: |
           pip-audit -r requirements-dev.lock

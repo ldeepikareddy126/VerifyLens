@@ -7,8 +7,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
     && rm -rf /var/lib/apt/lists/*
 
-COPY requirements.lock .
-RUN pip install --no-cache-dir --require-hashes --prefix=/install -r requirements.lock
+COPY requirements-cpu-linux.lock .
+RUN pip install --no-cache-dir --require-hashes --prefix=/install -r requirements-cpu-linux.lock
 
 # Pre-download EasyOCR CRAFT + CRNN weights into baked-in model directory (DEP-02)
 ENV EASYOCR_MODULE_PATH=/models/easyocr
