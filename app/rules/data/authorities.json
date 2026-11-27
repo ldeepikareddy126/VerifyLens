@@ -1,0 +1,15 @@
+{
+  "source": "Ministry of External Affairs & MoRTH",
+  "as_of": "2026-11-01",
+  "passport_offices": [
+    "DELHI", "MUMBAI", "BENGALURU", "CHENNAI", "HYDERABAD", "KOLKATA",
+    "PUNE", "AHMEDABAD", "JAIPUR", "LUCKNOW", "CHANDIGARH", "KOCHI",
+    "THIRUVANANTHAPURAM", "BHOPAL", "PATNA", "BHUBANESWAR", "GUWAHATI",
+    "NAGPUR", "SURAT", "VISAKHAPATNAM", "COIMBATORE", "MADURAI",
+    "JALLANDHAR", "AMRITSAR", "RANCHI", "RAIPUR", "DEHRADUN", "SHIMLA",
+    "SRINAGAR", "JAMMU", "PANAJI", "GHAZIABAD", "BAREILLY", "VARANASI"
+  ],
+  "driving_license_authorities": [
+    "RTO", "DTO", "ARTO", "SDM", "LA", "TRANSPORT DEPARTMENT"
+  ]
+}

@@ -16,7 +16,7 @@ build/
 *.egg-info/
 models/
 .models/
-data/
+/data/
 *.pt
 *.pth
 *.onnx

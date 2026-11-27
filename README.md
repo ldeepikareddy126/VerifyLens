@@ -68,7 +68,7 @@ python -m pip install -e ".[dataset]"
 python -m training.dataset --output data/synthetic --manifest-output training/dataset_manifest.json --identities-per-split 20 --seed 42
 ```
 
-The generator writes clean, mild, moderate, and severe image variants with per-image field and OCR-text ground truth, template-specific label wording, and a SHA-256 manifest. Identity and template IDs are disjoint across train, dev, test, and adversarial splits; adversarial images contain intentionally invalid identifiers. Generated images and labels are ignored by Git (`data/`) and must not be committed. The manifest contains hashes and split metadata, not field values. Fonts and their SIL Open Font License notices are in `training/fonts/`. This synthetic corpus is development/evaluation scaffolding, not real-document evidence and not sufficient to establish SRS accuracy targets.
+The generator writes clean, mild, moderate, and severe image variants with per-image field and OCR-text ground truth, template-specific label wording, and a SHA-256 manifest. Identity and template IDs are disjoint across train, dev, test, and adversarial splits; adversarial images contain intentionally invalid identifiers. Generated images and labels are ignored by Git in the root `data/` directory and must not be committed. The manifest contains hashes and split metadata, not field values. Fonts and their SIL Open Font License notices are in `training/fonts/`. This synthetic corpus is development/evaluation scaffolding, not real-document evidence and not sufficient to establish SRS accuracy targets.
 
 For properly shaped Devanagari text, run the generator with a Pillow build that has libraqm enabled; the manifest records whether that renderer feature was available.
 
