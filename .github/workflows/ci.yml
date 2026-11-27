@@ -32,7 +32,7 @@ jobs:
           pip-audit -r requirements-dev.lock
           pip-audit -r requirements.lock --format cyclonedx-json --output sbom.cdx.json
       - name: Scan dependencies and repository configuration
-        uses: aquasecurity/trivy-action@0.29.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: fs
           scan-ref: .
@@ -74,7 +74,7 @@ jobs:
           docker logs verifylens-offline
           exit 1
       - name: Scan production container image
-        uses: aquasecurity/trivy-action@0.29.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: image
           image-ref: verifylens:ci
