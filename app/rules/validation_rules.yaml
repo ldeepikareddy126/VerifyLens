@@ -1,0 +1,38 @@
+# Validation rules & severities (FR-VAL-03, FR-VAL-05, Section 7.1, 7.4)
+version: "2026.11"
+
+default_confidence_threshold: 0.85
+
+field_confidence_thresholds:
+  document_number: 0.85
+  full_name: 0.85
+  father_or_spouse_name: 0.80
+  date_of_birth: 0.85
+  gender: 0.80
+  issue_date: 0.85
+  expiry_date: 0.85
+  address_full: 0.80
+  pincode: 0.85
+  state_or_region: 0.80
+  nationality: 0.85
+  mrz_raw: 0.85
+  place_of_birth: 0.80
+  issuing_authority: 0.80
+
+rule_severities:
+  MISSING_MANDATORY_FIELD: "HARD"
+  INVALID_FORMAT: "HARD"
+  INVALID_CHECKSUM: "HARD"
+  DATE_LOGIC_CONFLICT: "HARD"
+  UNDERAGE: "HARD"
+  PAN_SURNAME_MISMATCH: "SOFT"
+  PIN_STATE_MISMATCH: "SOFT"
+  MRZ_VIZ_MISMATCH: "SOFT"
+  VALIDITY_PERIOD_UNUSUAL: "SOFT"
+  AMBIGUOUS_CORRECTION: "SOFT"
+  DRIVING_LICENSE_FORMAT: "SOFT"
+
+cross_field:
+  driving_license_min_age: 18
+  passport_max_validity_years: 10
+  max_human_age_years: 120

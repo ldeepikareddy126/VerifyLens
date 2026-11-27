@@ -1,0 +1,80 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: verifylens
+  namespace: verifylens
+spec:
+  replicas: 4
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 1
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app: verifylens
+  template:
+    metadata:
+      labels:
+        app: verifylens
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+      containers:
+        - name: verifylens
+          image: verifylens:1.0.0
+          ports:
+            - containerPort: 8000
+          envFrom:
+            - configMapRef:
+                name: verifylens-config
+          env:
+            - name: VERIFYLENS_REDIS_URL
+              valueFrom:
+                secretKeyRef:
+                  name: verifylens-secrets
+                  key: redis-url
+            - name: VERIFYLENS_BATCH_ENCRYPTION_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: verifylens-secrets
+                  key: batch-encryption-key
+            - name: VERIFYLENS_JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: verifylens-secrets
+                  key: jwt-secret
+          resources:
+            requests:
+              cpu: "2"
+              memory: "4Gi"
+              nvidia.com/gpu: "1"
+            limits:
+              cpu: "4"
+              memory: "8Gi"
+              nvidia.com/gpu: "1"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: 8000
+            initialDelaySeconds: 15
+            periodSeconds: 15
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: 8000
+            initialDelaySeconds: 30
+            periodSeconds: 10
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi

@@ -1,0 +1,39 @@
+groups:
+  - name: verifylens-alerts
+    rules:
+      - alert: VerifyLensHighLatencyP95
+        expr: histogram_quantile(0.95, sum(rate(verifylens_request_latency_seconds_bucket[5m])) by (le)) > 0.140
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "VerifyLens p95 latency exceeded 140 ms for 5 minutes"
+
+      - alert: VerifyLensHighErrorRate
+        expr: sum(rate(verifylens_requests_total{status=~"5.."}[5m])) / clamp_min(sum(rate(verifylens_requests_total[5m])), 1) > 0.01
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "VerifyLens 5xx error rate exceeded 1%"
+
+      - alert: VerifyLensReadinessFailure
+        expr: up{job="verifylens"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "VerifyLens instance is not ready or unreachable"
+
+      - alert: VerifyLensReviewRateDrift
+        expr: |
+          abs(
+            (sum(rate(verifylens_review_required_total{status="REVIEW_REQUIRED"}[1h])) / clamp_min(sum(rate(verifylens_review_required_total[1h])), 1))
+            -
+            (sum(rate(verifylens_review_required_total{status="REVIEW_REQUIRED"}[7d])) / clamp_min(sum(rate(verifylens_review_required_total[7d])), 1))
+          ) > 0.10
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "VerifyLens review-required rate drifted more than 10 percentage points from 7-day baseline"

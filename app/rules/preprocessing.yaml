@@ -1,0 +1,49 @@
+# OpenCV preprocessing chain configuration (FR-PRE-01 to FR-PRE-07)
+version: "2026.11"
+
+defaults:
+  resize:
+    enabled: true
+    max_side: 2000
+    min_text_height: 20
+    upscale_factor: 2.0
+  perspective:
+    enabled: true
+    min_area_ratio: 0.25
+    approx_epsilon: 0.02
+  clahe:
+    enabled: true
+    clip_limit: 2.0
+    tile_size: [8, 8]
+  denoise:
+    enabled: true
+    noise_threshold: 18.0
+    bilateral_d: 5
+    bilateral_sigma_color: 50
+    bilateral_sigma_space: 50
+    median_ksize: 3
+  deskew:
+    enabled: true
+    min_angle: 0.5
+    max_angle: 25.0
+  adaptive_threshold:
+    enabled: false
+    block_size: 15
+    constant: 5
+
+per_document_type:
+  PAN:
+    adaptive_threshold:
+      enabled: false
+  AADHAAR:
+    adaptive_threshold:
+      enabled: false
+  PASSPORT:
+    adaptive_threshold:
+      enabled: false
+  DRIVING_LICENSE:
+    adaptive_threshold:
+      enabled: false
+  VOTER_ID:
+    adaptive_threshold:
+      enabled: false

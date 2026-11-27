@@ -1,0 +1,84 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "verifylens"
+version = "1.0.0"
+description = "ID Document Field Extraction and Validation Pipeline"
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.11"
+authors = [{ name = "Deepika" }]
+dependencies = [
+    "fastapi[standard]>=0.104.0",
+    "uvicorn[standard]>=0.24.0",
+    "pydantic>=2.5.0",
+    "pydantic-settings>=2.1.0",
+    "python-multipart>=0.0.6",
+    "orjson>=3.9.0",
+    "opencv-python-headless>=4.8.0",
+    "numpy>=1.24.0",
+    "Pillow>=10.0.0",
+    "easyocr>=1.7.0",
+    "torch>=2.1.0",
+    "spacy>=3.7.0",
+    "PyMuPDF>=1.23.0",
+    "redis>=5.0.0",
+    "arq>=0.25.0",
+    "prometheus-client>=0.19.0",
+    "opentelemetry-api>=1.21.0",
+    "opentelemetry-sdk>=1.21.0",
+    "opentelemetry-instrumentation-fastapi>=0.42b0",
+    "python-jose[cryptography]>=3.3.0",
+    "pyyaml>=6.0",
+    "rapidfuzz>=3.5.0",
+    "httpx>=0.25.0",
+]
+
+[project.optional-dependencies]
+dataset = [
+    "Faker==40.63.0",
+]
+dev = [
+    "Faker==40.63.0",
+    "pytest>=7.4.0",
+    "pytest-asyncio>=0.23.0",
+    "pytest-cov>=4.1.0",
+    "hypothesis>=6.90.0",
+    "httpx>=0.25.0",
+    "locust>=2.20.0",
+    "ruff>=0.1.0",
+    "mypy>=1.7.0",
+    "types-PyYAML>=6.0.0",
+    "types-python-jose>=3.3.0",
+    "pre-commit>=4.0.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+markers = [
+    "unit: Unit tests",
+    "integration: Integration tests",
+    "adversarial: Adversarial validation tests",
+    "security: Security and privacy tests",
+    "load: Load and performance tests",
+]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "N", "UP", "B", "A", "SIM"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+warn_return_any = true
+warn_unused_configs = true
+
+[[tool.mypy.overrides]]
+module = ["easyocr.*", "fitz", "spacy.*"]
+ignore_missing_imports = true

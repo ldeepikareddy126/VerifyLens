@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: verifylens-config
+  namespace: verifylens
+data:
+  VERIFYLENS_ENVIRONMENT: "production"
+  VERIFYLENS_MAX_CONCURRENT_REQUESTS: "4"
+  VERIFYLENS_REQUEST_TIMEOUT_S: "3.0"
+  VERIFYLENS_CONFIDENCE_THRESHOLD: "0.85"
+  VERIFYLENS_OCR_LANGS: "en,hi"
+  VERIFYLENS_OCR_USE_GPU: "true"
+  VERIFYLENS_LOG_LEVEL: "INFO"
+  VERIFYLENS_ENABLE_DEBUG_OUTPUT: "false"

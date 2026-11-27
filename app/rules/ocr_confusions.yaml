@@ -1,0 +1,35 @@
+# OCR character confusion maps for positional & checksum-guided correction (FR-ENT-06, FR-ENT-07)
+version: "2026.11"
+
+digit_to_letter:
+  "0": "O"
+  "1": "I"
+  "2": "Z"
+  "5": "S"
+  "8": "B"
+
+letter_to_digit:
+  "O": "0"
+  "Q": "0"
+  "D": "0"
+  "I": "1"
+  "L": "1"
+  "Z": "2"
+  "S": "5"
+  "B": "8"
+  "G": "6"
+
+confusion_candidates:
+  "0": ["O", "D", "Q"]
+  "O": ["0", "D", "Q"]
+  "1": ["I", "L", "7"]
+  "I": ["1", "L"]
+  "L": ["1", "I"]
+  "2": ["Z"]
+  "Z": ["2"]
+  "5": ["S"]
+  "S": ["5"]
+  "8": ["B"]
+  "B": ["8"]
+  "6": ["G"]
+  "G": ["6"]

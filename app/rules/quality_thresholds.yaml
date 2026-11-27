@@ -1,0 +1,24 @@
+# Quality gate thresholds (FR-ING-03, FR-ING-07, FR-ING-08)
+version: "2026.11"
+
+limits:
+  min_width: 300
+  min_height: 300
+  max_width: 4096
+  max_height: 4096
+  max_total_pixels: 16777216
+  normalized_eval_width: 640
+
+thresholds:
+  sharpness:
+    reject: 35.0
+    warn: 100.0
+  glare_ratio:
+    reject: 0.25
+    warn: 0.10
+  contrast_stddev:
+    reject: 15.0
+    warn: 30.0
+  document_coverage:
+    reject: 0.20
+    warn: 0.40

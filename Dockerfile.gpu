@@ -1,0 +1,53 @@
+# Multi-stage GPU Dockerfile for VerifyLens (DEP-01 to DEP-05, T4-class GPU profile)
+FROM nvidia/cuda:12.1.0-runtime-ubuntu22.04 AS builder
+
+WORKDIR /build
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    python3.11 \
+    python3.11-venv \
+    python3-pip \
+    build-essential \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY pyproject.toml .
+RUN python3.11 -m pip install --no-cache-dir --prefix=/install .
+
+ENV EASYOCR_MODULE_PATH=/models/easyocr
+RUN mkdir -p /models/easyocr && \
+    PYTHONPATH=/install/lib/python3.11/site-packages python3.11 -c "\
+import easyocr; \
+easyocr.Reader(['en', 'hi'], gpu=False, model_storage_directory='/models/easyocr', verbose=False)"
+
+FROM nvidia/cuda:12.1.0-runtime-ubuntu22.04 AS runtime
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    python3.11 \
+    libglib2.0-0 \
+    libgomp1 \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=builder /install /usr/local
+COPY --from=builder /models/easyocr /models/easyocr
+
+WORKDIR /app
+COPY app/ /app/app/
+COPY run.py /app/run.py
+
+RUN groupadd -r appuser && useradd -r -g appuser -d /app -s /sbin/nologin appuser && \
+    chown -R appuser:appuser /app /models/easyocr
+
+ENV VERIFYLENS_MODEL_CACHE_DIR=/models/easyocr \
+    VERIFYLENS_OCR_USE_GPU=true \
+    VERIFYLENS_REQUEST_TIMEOUT_S=3.0 \
+    VERIFYLENS_ENVIRONMENT=production \
+    VERIFYLENS_ENABLE_DEBUG_OUTPUT=false \
+    PYTHONUNBUFFERED=1
+
+USER appuser
+EXPOSE 8000
+
+HEALTHCHECK --interval=15s --timeout=5s --start-period=60s --retries=3 \
+    CMD python3.11 -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/live')" || exit 1
+
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
