@@ -23,6 +23,7 @@ class MemoryOnlyMultiPartParser(MultiPartParser):
         *,
         max_files: int | float = 1000,
         max_fields: int | float = 1000,
+        max_part_size: int = 1024 * 1024,
     ) -> None:
         super().__init__(
             headers,
@@ -30,6 +31,7 @@ class MemoryOnlyMultiPartParser(MultiPartParser):
             max_files=min(max_files, settings.MAX_BATCH_FILES),
             max_fields=min(max_fields, 10),
         )
+        self._max_form_field_bytes = min(max_part_size, 64 * 1024)
         self._total_part_bytes = 0
         self._current_file_bytes = 0
 
@@ -46,7 +48,7 @@ class MemoryOnlyMultiPartParser(MultiPartParser):
             self._current_file_bytes += part_size
             if self._current_file_bytes > settings.max_file_bytes:
                 raise MultiPartException("VERIFYLENS_FILE_TOO_LARGE")
-        elif len(self._current_part.data) + part_size > 64 * 1024:
+        elif len(self._current_part.data) + part_size > self._max_form_field_bytes:
             raise MultiPartException("VERIFYLENS_FORM_FIELD_TOO_LARGE")
         super().on_part_data(data, start, end)
 

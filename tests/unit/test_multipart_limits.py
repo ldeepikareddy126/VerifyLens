@@ -22,6 +22,12 @@ def test_parser_never_spools_a_valid_sized_document_to_disk() -> None:
     assert parser.max_file_size == settings.max_file_bytes
 
 
+def test_parser_accepts_starlette_max_part_size_argument() -> None:
+    parser = MemoryOnlyMultiPartParser(Headers(), _empty_stream(), max_part_size=1)
+    with pytest.raises(MultiPartException, match="VERIFYLENS_FORM_FIELD_TOO_LARGE"):
+        parser.on_part_data(b"ab", 0, 2)
+
+
 def test_parser_rejects_oversized_file_before_writing_chunk() -> None:
     parser = MemoryOnlyMultiPartParser(Headers(), _empty_stream())
     with SpooledTemporaryFile(max_size=settings.max_file_bytes) as file_obj:
