@@ -1,6 +1,10 @@
 # VerifyLens Evaluation Status
 
-Generated: 2026-11-26 11:01 UTC
+Generated: 2026-11-27 15:15 UTC
+
+- Commit: `2355841118142694e3e551944bb730fd95829df4`
+- Synthetic validator-record SHA-256: `aea3ab8ee269985ae145ef040f6e2b539730d893059b6a2450b2768282054595`
+- Hardware: Windows-11-10.0.26200-SP0 (AMD64 Family 25 Model 80 Stepping 0, AuthenticAMD)
 
 ## Measured validator check
 
