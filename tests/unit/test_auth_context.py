@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import asyncio
 
+import jwt
 import pytest
-from jose import jwt
 
 from app.core.errors import VerifyLensError
 from app.core.security import (
@@ -43,8 +43,9 @@ def test_unmask_scope_does_not_grant_extraction_access() -> None:
 def test_explicit_empty_jwt_scopes_do_not_grant_extraction(monkeypatch) -> None:
     monkeypatch.setattr(settings, "API_KEYS", [])
     monkeypatch.setattr(settings, "ADMIN_API_KEYS", [])
-    monkeypatch.setattr(settings, "JWT_SECRET", "test-secret")
-    token = jwt.encode({"sub": "client", "scopes": []}, "test-secret", algorithm="HS256")
+    secret = "x" * 32
+    monkeypatch.setattr(settings, "JWT_SECRET", secret)
+    token = jwt.encode({"sub": "client", "scopes": []}, secret, algorithm="HS256")
 
     auth = asyncio.run(get_auth_context(authorization=f"Bearer {token}"))
     with pytest.raises(VerifyLensError) as error:

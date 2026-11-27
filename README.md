@@ -61,10 +61,9 @@ The codebase implements the principal extraction pipeline and API contracts, but
 
 ## Synthetic evaluation data
 
-Install the dataset-generation extra and build a reproducible specimen corpus:
+Install the hash-locked development environment using the workflow below, then build a reproducible specimen corpus:
 
 ```bash
-python -m pip install -e ".[dataset]"
 python -m training.dataset --output data/synthetic --manifest-output training/dataset_manifest.json --identities-per-split 20 --seed 42
 ```
 
@@ -72,18 +71,26 @@ The generator writes clean, mild, moderate, and severe image variants with per-i
 
 For properly shaped Devanagari text, run the generator with a Pillow build that has libraqm enabled; the manifest records whether that renderer feature was available.
 
-Run the paired baseline only after EasyOCR model weights have been installed in a local cache; inference disables model downloads. The default evaluates the dev split. The frozen test split requires the explicit `--open-test-set` gate:
+Run the paired baseline only after EasyOCR model weights have been installed in a local cache; inference disables model downloads, and the repository does not bundle model weights. The default evaluates the dev split. The frozen test split requires the explicit `--open-test-set` gate:
 
 ```bash
 python -m eval.evaluate_dataset --dataset data/synthetic --split dev --model-cache .models/easyocr --languages en,hi
 python -m eval.evaluate_dataset --dataset data/synthetic --split test --open-test-set --model-cache .models/easyocr --languages en,hi
 ```
 
-The evaluation verifies manifest and file hashes, then writes CER/WER, paired intervals, field F1, ECE, and breakdowns with commit, dataset hash, and hardware metadata to `docs/dataset-evaluation.md`. This environment has no EasyOCR installation or model weights, so it cannot produce an OCR baseline here.
+The evaluation verifies manifest and file hashes, then writes CER/WER, paired intervals, field F1, ECE, and breakdowns with commit, dataset hash, and hardware metadata to `docs/dataset-evaluation.md`. No model-backed OCR baseline is recorded because model weights are not committed to the repository.
 
 `training/dataset_smoke_manifest.json` is a hash-only, one-identity-per-split smoke artifact (not evaluation evidence). Recreate it from a clean workspace with `python -m training.dataset --output data/synthetic-smoke-refresh --manifest-output training/dataset_smoke_manifest.json --identities-per-split 1 --seed 42`.
 
-Install the development hooks with `python -m pip install -e ".[dev]"` and `pre-commit install`; CI runs those hooks, strict mypy, and the test suite.
+For reproducible installs, `uv.lock` is the resolver lock and the exported `requirements.lock` and `requirements-dev.lock` contain hashes enforced by Docker and CI. Regenerate them after changing dependencies with:
+
+```bash
+uv lock --python 3.11
+uv export --python 3.11 --no-dev --no-emit-project --format requirements.txt --output-file requirements.lock
+uv export --python 3.11 --all-extras --no-emit-project --format requirements.txt --output-file requirements-dev.lock
+```
+
+Install development dependencies with `python -m pip install --require-hashes -r requirements-dev.lock`, then install the project with `python -m pip install --no-deps --no-build-isolation -e .`. Install the development hooks with `pre-commit install`; CI runs those hooks, strict mypy, dependency audit, and the test suite.
 
 ## License
 

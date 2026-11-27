@@ -16,12 +16,71 @@ jobs:
         with:
           python-version: "3.11"
           cache: pip
-          cache-dependency-path: pyproject.toml
-      - name: Install project and development dependencies
-        run: python -m pip install -e ".[dev]"
+          cache-dependency-path: requirements-dev.lock
+      - name: Install hash-locked development dependencies
+        run: python -m pip install --require-hashes -r requirements-dev.lock
+      - name: Install VerifyLens without resolving dependencies
+        run: python -m pip install --no-deps --no-build-isolation -e .
+      - name: Verify committed dependency locks
+        run: |
+          uv lock --check --python 3.11
+          uv export --python 3.11 --no-dev --no-emit-project --format requirements.txt --output-file requirements.lock
+          uv export --python 3.11 --all-extras --no-emit-project --format requirements.txt --output-file requirements-dev.lock
+          git diff --exit-code -- uv.lock requirements.lock requirements-dev.lock
+      - name: Audit all dependencies and generate runtime CycloneDX SBOM
+        run: |
+          pip-audit -r requirements-dev.lock
+          pip-audit -r requirements.lock --format cyclonedx-json --output sbom.cdx.json
+      - name: Scan dependencies and repository configuration
+        uses: aquasecurity/trivy-action@0.29.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,secret,misconfig
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+      - name: Upload CycloneDX SBOM
+        uses: actions/upload-artifact@v4
+        with:
+          name: verifylens-sbom
+          path: sbom.cdx.json
+          if-no-files-found: error
+          retention-days: 30
       - name: Run pre-commit checks
         run: pre-commit run --all-files
       - name: Run strict type checks
         run: python -m mypy app training eval
       - name: Run tests
         run: python -m pytest -q --cov=app --cov=training --cov=eval --cov-report=term
+      - name: Build production container
+        run: docker build --pull --tag verifylens:ci .
+      - name: Verify offline hardened container startup
+        run: |
+          docker run --detach --name verifylens-offline --network none --read-only \
+            --tmpfs /tmp:size=64M,noexec,nosuid --cap-drop=ALL \
+            --security-opt no-new-privileges \
+            --env VERIFYLENS_ENVIRONMENT=development \
+            --env VERIFYLENS_MODEL_CACHE_DIR=/models/easyocr \
+            --env VERIFYLENS_OCR_USE_GPU=false \
+            verifylens:ci
+          for attempt in $(seq 1 30); do
+            if docker exec verifylens-offline python -c \
+              "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=2)"; then
+              docker exec verifylens-offline python -c "import os; assert os.getuid() != 0"
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs verifylens-offline
+          exit 1
+      - name: Scan production container image
+        uses: aquasecurity/trivy-action@0.29.0
+        with:
+          scan-type: image
+          image-ref: verifylens:ci
+          scanners: vuln,secret,misconfig
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+      - name: Clean up offline test container
+        if: always()
+        run: docker rm -f verifylens-offline || true

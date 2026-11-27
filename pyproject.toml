@@ -30,7 +30,7 @@ dependencies = [
     "opentelemetry-api>=1.21.0",
     "opentelemetry-sdk>=1.21.0",
     "opentelemetry-instrumentation-fastapi>=0.42b0",
-    "python-jose[cryptography]>=3.3.0",
+    "PyJWT[crypto]>=2.8.0",
     "pyyaml>=6.0",
     "rapidfuzz>=3.5.0",
     "httpx>=0.25.0",
@@ -51,8 +51,10 @@ dev = [
     "ruff>=0.1.0",
     "mypy>=1.7.0",
     "types-PyYAML>=6.0.0",
-    "types-python-jose>=3.3.0",
     "pre-commit>=4.0.0",
+    "hatchling>=1.26.0",
+    "pip-audit>=2.7.0",
+    "uv==0.13.10",
 ]
 
 [tool.hatch.build.targets.wheel]

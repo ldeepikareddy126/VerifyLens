@@ -6,8 +6,9 @@ import hashlib
 from dataclasses import dataclass
 from typing import Annotated
 
+import jwt
 from fastapi import Depends, Header
-from jose import JWTError, jwt
+from jwt.exceptions import InvalidTokenError
 
 from app.core.errors import ErrorCode, VerifyLensError
 from app.core.settings import settings
@@ -105,7 +106,7 @@ async def get_auth_context(
                 subject=str(payload.get("sub", "jwt-client")),
                 scopes=scopes if has_scope_claim else frozenset({SCOPE_EXTRACT}),
             )
-        except JWTError as exc:
+        except InvalidTokenError as exc:
             raise VerifyLensError(
                 ErrorCode.UNAUTHORIZED,
                 "Invalid or expired bearer token",
