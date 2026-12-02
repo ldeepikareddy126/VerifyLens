@@ -16,9 +16,9 @@ jobs:
         with:
           python-version: "3.11"
           cache: pip
-          cache-dependency-path: requirements-dev.lock
+          cache-dependency-path: requirements-dev-linux.lock
       - name: Install hash-locked development dependencies
-        run: python -m pip install --require-hashes -r requirements-dev.lock
+        run: python -m pip install --require-hashes -r requirements-dev-linux.lock
       - name: Install VerifyLens without resolving dependencies
         run: python -m pip install --no-deps --no-build-isolation -e .
       - name: Verify committed dependency locks
@@ -27,12 +27,19 @@ jobs:
           uv pip compile pyproject.toml --python-version 3.11 --python-platform x86_64-manylinux_2_28 \
             --generate-hashes --no-header --no-emit-package verifylens \
             --index-url https://pypi.org/simple --extra-index-url https://download.pytorch.org/whl/cpu \
+            --index-strategy unsafe-best-match \
             --emit-index-url --output-file requirements-cpu-linux.lock
-          git diff --exit-code -- uv.lock requirements-cpu-linux.lock
+          uv pip compile pyproject.toml --all-extras --python-version 3.11 --python-platform x86_64-manylinux_2_28 \
+            --generate-hashes --no-header --no-emit-package verifylens \
+            --index-url https://pypi.org/simple --extra-index-url https://download.pytorch.org/whl/cpu \
+            --index-strategy unsafe-best-match \
+            --emit-index-url --output-file requirements-dev-linux.lock
+          git diff --exit-code -- uv.lock requirements-cpu-linux.lock requirements-dev-linux.lock
       - name: Audit all dependencies and generate runtime CycloneDX SBOM
         run: |
-          pip-audit -r requirements-dev.lock
+          pip-audit -r requirements-dev-linux.lock
           pip-audit -r requirements.lock --format cyclonedx-json --output sbom.cdx.json
+          pip-audit -r requirements-cpu-linux.lock
       - name: Scan dependencies and repository configuration
         uses: aquasecurity/trivy-action@v0.36.0
         with:
