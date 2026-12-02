@@ -25,6 +25,7 @@ def test_tst_09_logs_never_contain_pii_patterns() -> None:
         request_id="req_abc123",
         document_type="PAN",
         status="VERIFIED",
+        error_type="RuntimeError",
         value="ABCPS1234K",
         full_name="ROHAN SHARMA",
         aadhaar="234567890126",
@@ -34,6 +35,7 @@ def test_tst_09_logs_never_contain_pii_patterns() -> None:
     formatted = stream.getvalue()
 
     assert "req_abc123" in formatted
+    assert '"error_type": "RuntimeError"' in formatted
     assert not re.search(r"[A-Z]{5}[0-9]{4}[A-Z]", formatted)
     assert not re.search(r"\b[2-9][0-9]{11}\b", formatted)
     assert "ROHAN SHARMA" not in formatted

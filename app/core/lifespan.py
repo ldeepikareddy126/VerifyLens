@@ -84,6 +84,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             40,
             "ocr_engine_load_warning",
             error_code="OCR_INIT_DEGRADED",
+            error_type=type(exc).__name__,
         )
         # Keep engine reference; readiness reflects whether models loaded
         app.state.ocr_load_error = str(exc)
