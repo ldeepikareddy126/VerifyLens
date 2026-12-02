@@ -61,6 +61,13 @@ jobs:
         run: python -m mypy app training eval
       - name: Run tests
         run: python -m pytest -q --cov=app --cov=training --cov=eval --cov-report=term
+  container:
+    runs-on: ubuntu-latest
+    needs: quality
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
       - name: Build production container
         run: docker build --pull --tag verifylens:ci .
       - name: Verify offline hardened container startup
