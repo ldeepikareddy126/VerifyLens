@@ -54,7 +54,17 @@ class Settings(BaseSettings):
 
     # Batch Mode & Retention (SRS 8.1, 9.5, 11.2)
     BATCH_TTL_HOURS: int = 24
+    BATCH_USE_REDIS_STREAMS: bool = False
+    BATCH_STREAM_NAME: str = "verifylens:batch:jobs"
+    BATCH_CONSUMER_GROUP: str = "verifylens-batch-workers"
+    BATCH_WORKER_BLOCK_MS: int = 5000
+    BATCH_CLAIM_IDLE_MS: int = 3600000
+    BATCH_MAX_RETRIES: int = 3
+    BATCH_MAX_QUEUED_JOBS: int = 10_000
     REDIS_URL: str = "redis://localhost:6379/0"
+    REDIS_SSL_CA_CERTS: str = ""
+    REDIS_SSL_CERTFILE: str = ""
+    REDIS_SSL_KEYFILE: str = ""
     BATCH_ENCRYPTION_KEY: str = ""
 
     # Security & Privacy (SRS 9.5, 11.2)
@@ -62,6 +72,9 @@ class Settings(BaseSettings):
     ADMIN_API_KEYS: list[str] = Field(default_factory=list)
     JWT_SECRET: str = ""
     JWT_ALGORITHM: str = "HS256"
+    JWT_ISSUER: str = ""
+    JWT_AUDIENCE: str = ""
+    JWT_REQUIRE_EXP: bool = False
     CORS_ORIGINS: list[str] = Field(default_factory=list)
     RATE_LIMIT_PER_MINUTE: int = 600
 
@@ -83,6 +96,8 @@ class Settings(BaseSettings):
                 raise ValueError("Production requires a BATCH_ENCRYPTION_KEY of at least 32 characters.")
             if not self.REDIS_URL.startswith("rediss://"):
                 raise ValueError("Production REDIS_URL must use TLS (rediss://).")
+            if not self.BATCH_USE_REDIS_STREAMS:
+                raise ValueError("Production requires BATCH_USE_REDIS_STREAMS=true.")
         return self
 
     @field_validator(
@@ -94,6 +109,10 @@ class Settings(BaseSettings):
         "MAX_BATCH_PDF_PAGES",
         "PDF_RENDER_DPI",
         "BATCH_TTL_HOURS",
+        "BATCH_WORKER_BLOCK_MS",
+        "BATCH_CLAIM_IDLE_MS",
+        "BATCH_MAX_RETRIES",
+        "BATCH_MAX_QUEUED_JOBS",
         "RATE_LIMIT_PER_MINUTE",
         "WORKERS",
         "EXECUTOR_WORKERS",
@@ -121,6 +140,14 @@ class Settings(BaseSettings):
         if not languages:
             raise ValueError("OCR_LANGS must contain at least one language code.")
         return ",".join(languages)
+
+    @field_validator("BATCH_STREAM_NAME", "BATCH_CONSUMER_GROUP")
+    @classmethod
+    def _nonempty_batch_queue_names(cls, v: str) -> str:
+        value = v.strip()
+        if not value:
+            raise ValueError("Batch stream and consumer-group names must not be empty.")
+        return value
 
     @field_validator("CONFIDENCE_THRESHOLD")
     @classmethod

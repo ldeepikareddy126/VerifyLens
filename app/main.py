@@ -55,6 +55,7 @@ def create_app() -> FastAPI:
     app.add_middleware(
         RateLimitMiddleware,
         requests_per_minute=settings.RATE_LIMIT_PER_MINUTE,
+        redis_required=is_prod,
     )
     app.add_middleware(RequestContextMiddleware)
 

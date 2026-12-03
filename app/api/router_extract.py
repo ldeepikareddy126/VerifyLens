@@ -13,6 +13,7 @@ from app.core.errors import RequestTimeoutError, ServiceUnavailableError
 from app.core.metrics import STAGE_LATENCY_SECONDS
 from app.core.security import AuthDep, require_extract_scope
 from app.core.settings import settings
+from app.core.tracing import stage_span
 from app.entities.pipeline import run_entity_resolution
 from app.ingest.pipeline import run_ingestion
 from app.ocr.interface import OcrResult
@@ -53,17 +54,18 @@ def _execute_sync_pipeline(
 
         # Stage 1: Ingestion & Quality Gate
         t_ing0 = time.perf_counter()
-        ingest_res = run_ingestion(
-            data=raw_bytes,
-            max_file_bytes=settings.max_file_bytes,
-            quality_limits=rules.quality_limits,
-            quality_thresholds=rules.quality_thresholds,
-            side=side_hint,
-            max_pdf_pages=settings.MAX_BATCH_PDF_PAGES if is_batch else settings.MAX_SYNC_PDF_PAGES,
-            pdf_dpi=settings.PDF_RENDER_DPI,
-            enforce_quality_gate=True,
-            is_batch=is_batch,
-        )
+        with stage_span("ingest"):
+            ingest_res = run_ingestion(
+                data=raw_bytes,
+                max_file_bytes=settings.max_file_bytes,
+                quality_limits=rules.quality_limits,
+                quality_thresholds=rules.quality_thresholds,
+                side=side_hint,
+                max_pdf_pages=settings.MAX_BATCH_PDF_PAGES if is_batch else settings.MAX_SYNC_PDF_PAGES,
+                pdf_dpi=settings.PDF_RENDER_DPI,
+                enforce_quality_gate=True,
+                is_batch=is_batch,
+            )
         t_ing = time.perf_counter() - t_ing0
         t_ing_total += t_ing * 1000.0
         STAGE_LATENCY_SECONDS.labels(stage="ingest").observe(t_ing)
@@ -78,19 +80,21 @@ def _execute_sync_pipeline(
         for page_item in ingest_res.pages:
             # Stage 2: OpenCV Preprocessing
             t_pre0 = time.perf_counter()
-            pre_res = run_preprocessing(page_item.image, config=pre_cfg)
+            with stage_span("preprocess"):
+                pre_res = run_preprocessing(page_item.image, config=pre_cfg)
             t_pre = (time.perf_counter() - t_pre0) * 1000.0
             t_pre_total += t_pre
             STAGE_LATENCY_SECONDS.labels(stage="preprocess").observe(t_pre / 1000.0)
 
             # Stage 3: OCR
             t_ocr0 = time.perf_counter()
-            ocr_res = run_ocr(
-                engine=ocr_engine,
-                image=pre_res.processed_image,
-                transform_chain=pre_res.transform_chain,
-                page=page_item.page_index,
-            )
+            with stage_span("ocr"):
+                ocr_res = run_ocr(
+                    engine=ocr_engine,
+                    image=pre_res.processed_image,
+                    transform_chain=pre_res.transform_chain,
+                    page=page_item.page_index,
+                )
             t_ocr = (time.perf_counter() - t_ocr0) * 1000.0
             t_ocr_total += t_ocr
             STAGE_LATENCY_SECONDS.labels(stage="ocr").observe(t_ocr / 1000.0)
@@ -98,12 +102,13 @@ def _execute_sync_pipeline(
 
     # Stage 4: Hybrid Entity Resolution
     t_ent0 = time.perf_counter()
-    ent_res = run_entity_resolution(
-        ocr_results=ocr_results,
-        rules=rules,
-        ner_wrapper=ner_wrapper,
-        document_hint=document_hint,
-    )
+    with stage_span("entities"):
+        ent_res = run_entity_resolution(
+            ocr_results=ocr_results,
+            rules=rules,
+            ner_wrapper=ner_wrapper,
+            document_hint=document_hint,
+        )
     STAGE_LATENCY_SECONDS.labels(stage="entities").observe(time.perf_counter() - t_ent0)
 
     assert first_quality is not None
@@ -135,22 +140,23 @@ def _execute_sync_pipeline(
 
     # Stage 5: Deterministic Validation & Confidence Gating
     t_val0 = time.perf_counter()
-    response = run_validation(
-        request_id=request_id,
-        doc_type=ent_res.document_type,
-        raw_fields=ent_res.fields,
-        quality_info=quality_info,
-        rules=rules,
-        scopes=scopes,
-        telemetry=telemetry,
-        model_versions=model_versions,
-        schema_version=settings.SCHEMA_VERSION,
-        has_back_side=has_back,
-        mrz_viz_mismatches=ent_res.mrz_viz_mismatches,
-        ambiguous_fields=ent_res.ambiguous_fields,
-        raw_ocr_text=raw_text,
-        total_started_at=pipeline_started_at,
-    )
+    with stage_span("validate"):
+        response = run_validation(
+            request_id=request_id,
+            doc_type=ent_res.document_type,
+            raw_fields=ent_res.fields,
+            quality_info=quality_info,
+            rules=rules,
+            scopes=scopes,
+            telemetry=telemetry,
+            model_versions=model_versions,
+            schema_version=settings.SCHEMA_VERSION,
+            has_back_side=has_back,
+            mrz_viz_mismatches=ent_res.mrz_viz_mismatches,
+            ambiguous_fields=ent_res.ambiguous_fields,
+            raw_ocr_text=raw_text,
+            total_started_at=pipeline_started_at,
+        )
     STAGE_LATENCY_SECONDS.labels(stage="validate").observe(time.perf_counter() - t_val0)
     return response
 

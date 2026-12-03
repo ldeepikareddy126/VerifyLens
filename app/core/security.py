@@ -89,10 +89,20 @@ async def get_auth_context(
                 status_code=401,
             )
         try:
+            decode_kwargs: dict[str, object] = {
+                "algorithms": [settings.JWT_ALGORITHM],
+            }
+            if settings.JWT_ISSUER:
+                decode_kwargs["issuer"] = settings.JWT_ISSUER
+            if settings.JWT_AUDIENCE:
+                decode_kwargs["audience"] = settings.JWT_AUDIENCE
+            if settings.JWT_REQUIRE_EXP or settings.ENVIRONMENT.lower() == "production":
+                decode_kwargs["options"] = {"require": ["exp"]}
+
             payload = jwt.decode(
                 token,
                 settings.JWT_SECRET,
-                algorithms=[settings.JWT_ALGORITHM],
+                **decode_kwargs,  # type: ignore[arg-type]
             )
             has_scope_claim = "scopes" in payload or "scope" in payload
             raw_scopes = payload.get("scopes", payload.get("scope", ""))

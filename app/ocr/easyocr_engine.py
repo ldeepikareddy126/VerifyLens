@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import hashlib
+import tempfile
 import threading
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 import cv2
@@ -67,7 +70,14 @@ class EasyOcrEngine(OcrEngine):
             "verbose": False,
         }
         if self._model_storage_directory:
-            kwargs["model_storage_directory"] = self._model_storage_directory
+            model_dir = Path(self._model_storage_directory)
+            if not model_dir.is_dir():
+                raise FileNotFoundError(f"Model storage directory does not exist: {model_dir}")
+            self._verify_model_checksums(model_dir)
+            user_net_dir = Path(tempfile.gettempdir()) / "easyocr" / "user_network"
+            user_net_dir.mkdir(parents=True, exist_ok=True)
+            kwargs["model_storage_directory"] = str(model_dir)
+            kwargs["user_network_directory"] = str(user_net_dir)
             kwargs["download_enabled"] = False
 
         reader = easyocr.Reader(**kwargs)
@@ -82,6 +92,32 @@ class EasyOcrEngine(OcrEngine):
         cv2.putText(dummy, "TEST 1234", (10, 42), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0, 0, 0), 2)
         reader.readtext(dummy, detail=1)
         return reader
+
+    @staticmethod
+    def _verify_model_checksums(model_dir: Path) -> None:
+        sums_file = model_dir / "SHA256SUMS"
+        if not sums_file.is_file():
+            return
+        for raw_line in sums_file.read_text(encoding="utf-8").splitlines():
+            line = raw_line.strip()
+            if not line:
+                continue
+            parts = line.split(maxsplit=1)
+            if len(parts) != 2:
+                raise ValueError(f"Malformed checksum line in {sums_file}")
+            expected_hash, target_name = parts[0].lower(), parts[1].lstrip("* ")
+            target_path = Path(target_name)
+            if not target_path.is_absolute():
+                target_path = model_dir / target_path.name
+            if not target_path.is_file():
+                raise FileNotFoundError(f"Missing model file listed in SHA256SUMS: {target_path.name}")
+            digest = hashlib.sha256()
+            with target_path.open("rb") as model_file:
+                for chunk in iter(lambda: model_file.read(1024 * 1024), b""):
+                    digest.update(chunk)
+            actual_hash = digest.hexdigest().lower()
+            if actual_hash != expected_hash:
+                raise ValueError(f"Model checksum mismatch for {target_path.name}")
 
     @staticmethod
     def _is_cuda_error(exc: RuntimeError) -> bool:

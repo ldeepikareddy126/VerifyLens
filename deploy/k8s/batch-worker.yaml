@@ -1,0 +1,63 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: verifylens-batch-worker
+  namespace: verifylens
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: verifylens-batch-worker
+  template:
+    metadata:
+      labels:
+        app: verifylens-batch-worker
+    spec:
+      terminationGracePeriodSeconds: 60
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+      containers:
+        - name: batch-worker
+          image: verifylens:1.0.0
+          command: ["python3.11", "-m", "app.worker"]
+          envFrom:
+            - configMapRef:
+                name: verifylens-config
+          env:
+            - name: VERIFYLENS_REDIS_URL
+              valueFrom:
+                secretKeyRef:
+                  name: verifylens-secrets
+                  key: redis-url
+            - name: VERIFYLENS_BATCH_ENCRYPTION_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: verifylens-secrets
+                  key: batch-encryption-key
+            - name: VERIFYLENS_JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: verifylens-secrets
+                  key: jwt-secret
+          resources:
+            requests:
+              cpu: "2"
+              memory: "4Gi"
+              nvidia.com/gpu: "1"
+            limits:
+              cpu: "4"
+              memory: "8Gi"
+              nvidia.com/gpu: "1"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi

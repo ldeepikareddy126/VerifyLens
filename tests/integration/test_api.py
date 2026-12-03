@@ -72,7 +72,7 @@ def test_batch_status_and_deletion_are_owner_scoped(api_client) -> None:
         async def get_job(self, job_id: str) -> BatchJobRecord | None:
             return self.job if self.job is not None and job_id == self.job.job_id else None
 
-        async def delete_job(self, job_id: str) -> bool:
+        async def delete_job(self, job_id: str, stream_name: str = "verifylens:batch:jobs") -> bool:
             if self.job is None or job_id != self.job.job_id:
                 return False
             self.job = None
@@ -88,6 +88,42 @@ def test_batch_status_and_deletion_are_owner_scoped(api_client) -> None:
     assert store.job is not None
     store.job.owner = "anonymous-dev"
     assert api_client.delete("/api/v1/extract/batch/job_test").status_code == 204
+
+
+def test_batch_submit_queues_encrypted_worker_payload_in_stream_mode(api_client, sharp_png_bytes, monkeypatch) -> None:
+    class FakeBatchStore:
+        def __init__(self) -> None:
+            self.job: BatchJobRecord | None = None
+            self.payload = None
+            self.stream_name = ""
+
+        async def create_job(self, **kwargs):
+            self.payload = kwargs["queue_payload"]
+            self.stream_name = kwargs["stream_name"]
+            self.job = BatchJobRecord(
+                job_id="job_stream",
+                status="QUEUED",
+                total_files=kwargs["total_files"],
+                created_at=time.time(),
+                ttl_seconds=kwargs["ttl_seconds"],
+                owner=kwargs["owner"],
+            )
+            return self.job, True
+
+    store = FakeBatchStore()
+    api_client.app.state.batch_store = store
+    monkeypatch.setattr(settings, "BATCH_USE_REDIS_STREAMS", True)
+
+    response = api_client.post(
+        "/api/v1/extract/batch",
+        files=[("files", ("specimen.png", sharp_png_bytes, "image/png"))],
+    )
+
+    assert response.status_code == 202
+    assert response.json()["status"] == "QUEUED"
+    assert store.payload is not None
+    assert store.payload.files == [sharp_png_bytes]
+    assert store.stream_name == settings.BATCH_STREAM_NAME
 
 
 def test_metrics_endpoint_requires_auth_when_auth_is_configured(api_client, monkeypatch) -> None:

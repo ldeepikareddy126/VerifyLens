@@ -22,6 +22,7 @@ ALLOWED_LOG_KEYS: frozenset[str] = frozenset(
         "confidence",
         "error_code",
         "error_type",
+        "error_errno",
         "duration_ms",
         "stage",
         "document_type",

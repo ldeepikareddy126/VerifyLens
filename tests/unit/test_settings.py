@@ -26,8 +26,21 @@ def test_production_accepts_secure_batch_and_auth_configuration() -> None:
         JWT_SECRET="jwt-secret",
         BATCH_ENCRYPTION_KEY="b" * 32,
         REDIS_URL="rediss://redis.example:6379/0",
+        BATCH_USE_REDIS_STREAMS=True,
     )
     assert config.ENVIRONMENT == "production"
+
+
+def test_production_requires_durable_batch_queue() -> None:
+    with pytest.raises(ValidationError, match="BATCH_USE_REDIS_STREAMS"):
+        Settings(
+            _env_file=None,
+            ENVIRONMENT="production",
+            JWT_SECRET="jwt-secret",
+            BATCH_ENCRYPTION_KEY="b" * 32,
+            REDIS_URL="rediss://redis.example:6379/0",
+            BATCH_USE_REDIS_STREAMS=False,
+        )
 
 
 @pytest.mark.parametrize(
@@ -35,6 +48,7 @@ def test_production_accepts_secure_batch_and_auth_configuration() -> None:
     [
         "MAX_BATCH_FILES",
         "MAX_BATCH_MB",
+        "BATCH_MAX_QUEUED_JOBS",
         "EXECUTOR_WORKERS",
         "GPU_SEMAPHORE_PERMITS",
         "PDF_RENDER_DPI",
@@ -51,3 +65,5 @@ def test_timeout_and_ocr_language_configuration_are_validated() -> None:
             Settings(_env_file=None, REQUEST_TIMEOUT_S=timeout)
     with pytest.raises(ValidationError):
         Settings(_env_file=None, OCR_LANGS=" , ")
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, BATCH_STREAM_NAME=" ")

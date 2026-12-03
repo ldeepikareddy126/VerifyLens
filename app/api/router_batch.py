@@ -7,7 +7,13 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, File, Header, Query, Request, Response, UploadFile
 
-from app.api.batch_store import BatchJobRecord, BatchStoreUnavailableError, RedisBatchStore
+from app.api.batch_store import (
+    BatchJobRecord,
+    BatchQueueFullError,
+    BatchQueuePayload,
+    BatchStoreUnavailableError,
+    RedisBatchStore,
+)
 from app.api.models import (
     BatchFileResult,
     BatchStatusResponse,
@@ -40,10 +46,12 @@ async def _process_batch_job(
     if not await batch_store.update_job(job):
         return
     loop = asyncio.get_running_loop()
-    results: list[BatchFileResult] = []
-    failed_count = 0
+    results = list(job.results)
+    completed_indexes = {result.file_index for result in results}
 
     for idx, raw_bytes in enumerate(files_payloads):
+        if idx in completed_indexes:
+            continue
         if await batch_store.get_job(job.job_id) is None:
             return
         try:
@@ -63,7 +71,6 @@ async def _process_batch_job(
             )
             results.append(BatchFileResult(file_index=idx, status="SUCCEEDED", result=res))
         except VerifyLensError as exc:
-            failed_count += 1
             results.append(
                 BatchFileResult(
                     file_index=idx,
@@ -77,7 +84,6 @@ async def _process_batch_job(
                 )
             )
         except Exception as exc:
-            failed_count += 1
             log_event(
                 logger,
                 40,
@@ -101,6 +107,7 @@ async def _process_batch_job(
         if not await batch_store.update_job(job):
             return
 
+    failed_count = sum(result.status == "FAILED" for result in results)
     if failed_count == 0:
         job.status = "COMPLETED"
     elif failed_count == job.total_files:
@@ -175,11 +182,28 @@ async def submit_batch(
             ttl_seconds=settings.BATCH_TTL_HOURS * 3600,
             owner=auth.subject,
             idempotency_key=idempotency_key,
+            queue_payload=(
+                BatchQueuePayload(request_id=req_id, scopes=auth.scopes, files=payloads)
+                if settings.BATCH_USE_REDIS_STREAMS
+                else None
+            ),
+            stream_name=settings.BATCH_STREAM_NAME,
+            max_queued_jobs=settings.BATCH_MAX_QUEUED_JOBS,
         )
+    except BatchQueueFullError as exc:
+        raise ServiceUnavailableError("Batch queue is at capacity") from exc
     except BatchStoreUnavailableError as exc:
         raise ServiceUnavailableError("Batch storage is temporarily unavailable") from exc
 
     if not created:
+        return BatchSubmitResponse(
+            request_id=req_id,
+            job_id=job.job_id,
+            status=job.status,
+            total_files=job.total_files,
+        )
+
+    if settings.BATCH_USE_REDIS_STREAMS:
         return BatchSubmitResponse(
             request_id=req_id,
             job_id=job.job_id,
@@ -261,7 +285,11 @@ async def delete_batch_job(
         raise ServiceUnavailableError("Batch storage is not configured")
     try:
         job = await batch_store.get_job(job_id)
-        deleted = job is not None and job.owner == auth.subject and await batch_store.delete_job(job_id)
+        deleted = (
+            job is not None
+            and job.owner == auth.subject
+            and await batch_store.delete_job(job_id, stream_name=settings.BATCH_STREAM_NAME)
+        )
     except BatchStoreUnavailableError as exc:
         raise ServiceUnavailableError("Batch storage is temporarily unavailable") from exc
     if not deleted:

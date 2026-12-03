@@ -2,12 +2,24 @@
 
 from __future__ import annotations
 
+import argparse
+import hashlib
+import json
 import random
+from importlib.metadata import version
 from pathlib import Path
 
 from training.data_generator import generate_identity
 
 _OCR_CONFUSIONS: dict[str, str] = {"O": "0", "0": "O", "I": "1", "1": "I", "S": "5", "B": "8"}
+NER_LABELS = (
+    "PERSON_NAME",
+    "FATHER_SPOUSE_NAME",
+    "ADDRESS",
+    "ISSUING_AUTHORITY",
+    "PLACE_OF_BIRTH",
+)
+NER_DATASET_FORMAT_VERSION = 1
 
 
 def inject_ocr_noise(text: str, rate: float = 0.05, rng: random.Random | None = None) -> str:
@@ -68,3 +80,75 @@ def export_spacy_docbin(output_path: str | Path, count: int = 500, seed: int = 4
     out.parent.mkdir(parents=True, exist_ok=True)
     db.to_disk(out)
     return out
+
+
+def build_ner_dataset(
+    output_dir: str | Path,
+    train_count: int = 500,
+    dev_count: int = 100,
+    test_count: int = 100,
+    seed: int = 42,
+) -> dict[str, object]:
+    """Export deterministic, identity-disjoint synthetic train/dev/test DocBin splits."""
+    counts = {"train": train_count, "dev": dev_count, "test": test_count}
+    if any(count < 1 for count in counts.values()):
+        raise ValueError("Each NER dataset split must contain at least one identity")
+
+    out_dir = Path(output_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    identities_per_split = train_count + dev_count + test_count
+    split_seeds = {
+        "train": seed,
+        "dev": seed + identities_per_split,
+        "test": seed + 2 * identities_per_split,
+    }
+    splits: dict[str, dict[str, object]] = {}
+    for split, count in counts.items():
+        path = export_spacy_docbin(out_dir / f"{split}.spacy", count=count, seed=split_seeds[split])
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        splits[split] = {
+            "path": path.name,
+            "sha256": digest,
+            "identity_count": count,
+            "example_count": count * len(NER_LABELS),
+            "seed_start": split_seeds[split],
+            "seed_end_exclusive": split_seeds[split] + count,
+        }
+
+    manifest: dict[str, object] = {
+        "format_version": NER_DATASET_FORMAT_VERSION,
+        "source": "synthetic",
+        "seed": seed,
+        "spacy_version": version("spacy"),
+        "labels": list(NER_LABELS),
+        "splits": splits,
+    }
+    manifest_path = out_dir / "ner-dataset-manifest.json"
+    manifest_path.write_text(
+        json.dumps(manifest, sort_keys=True, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    return manifest
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Build hash-manifested synthetic NER train/dev/test DocBin splits.")
+    parser.add_argument("--output", type=Path, default=Path("data/ner"))
+    parser.add_argument("--train-identities", type=int, default=500)
+    parser.add_argument("--dev-identities", type=int, default=100)
+    parser.add_argument("--test-identities", type=int, default=100)
+    parser.add_argument("--seed", type=int, default=42)
+    args = parser.parse_args()
+    manifest = build_ner_dataset(
+        args.output,
+        train_count=args.train_identities,
+        dev_count=args.dev_identities,
+        test_count=args.test_identities,
+        seed=args.seed,
+    )
+    print(f"Generated synthetic NER splits: {args.output / 'ner-dataset-manifest.json'}")
+    print(f"Format version: {manifest['format_version']}; labels: {len(NER_LABELS)}")
+
+
+if __name__ == "__main__":
+    main()

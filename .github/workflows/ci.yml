@@ -79,9 +79,10 @@ jobs:
             --env VERIFYLENS_MODEL_CACHE_DIR=/models/easyocr \
             --env VERIFYLENS_OCR_USE_GPU=false \
             verifylens:ci
+          docker exec verifylens-offline sha256sum -c /models/easyocr/SHA256SUMS
           for attempt in $(seq 1 30); do
             if docker exec verifylens-offline python -c \
-              "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=2)"; then
+              "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=2)" 2>/dev/null; then
               docker exec verifylens-offline python -c "import os; assert os.getuid() != 0"
               exit 0
             fi

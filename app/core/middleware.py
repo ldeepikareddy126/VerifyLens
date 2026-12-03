@@ -27,6 +27,13 @@ logger = get_logger("middleware")
 _REQUEST_ID_PATTERN = re.compile(r"[A-Za-z0-9._:-]{1,64}\Z")
 _BATCH_JOB_PATH_PATTERN = re.compile(r"/api/v1/extract/batch/[^/]+\Z")
 _SCHEMA_PATH_PATTERN = re.compile(r"/api/v1/schema/[^/]+\Z")
+_RATE_LIMIT_SCRIPT = """
+local count = redis.call('INCR', KEYS[1])
+if count == 1 then
+    redis.call('EXPIRE', KEYS[1], ARGV[1])
+end
+return count
+"""
 
 
 def _normalize_request_id(value: str | None) -> str:
@@ -152,11 +159,17 @@ class ConcurrencyLimitMiddleware(BaseHTTPMiddleware):
 
 
 class RateLimitMiddleware(BaseHTTPMiddleware):
-    """Enforce a per-credential fixed-window request limit without retaining secrets."""
+    """Enforce per-credential limits using shared Redis counters when available."""
 
-    def __init__(self, app: ASGIApp, requests_per_minute: int = 600) -> None:
+    def __init__(
+        self,
+        app: ASGIApp,
+        requests_per_minute: int = 600,
+        redis_required: bool = False,
+    ) -> None:
         super().__init__(app)
         self._limit = requests_per_minute
+        self._redis_required = redis_required
         self._buckets: dict[str, tuple[float, int]] = {}
         self._last_cleanup = time.monotonic()
 
@@ -176,33 +189,75 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         if request.url.path.startswith("/health"):
             return await call_next(request)
 
+        identity = self._identity(request)
+        redis = getattr(request.app.state, "redis", None)
+        if redis is not None:
+            window = int(time.time() // 60)
+            identity_hash = hashlib.sha256(identity.encode()).hexdigest()
+            redis_key = f"verifylens:ratelimit:{identity_hash}:{window}"
+            try:
+                count = await redis.eval(_RATE_LIMIT_SCRIPT, 1, redis_key, 65)
+            except Exception as exc:
+                log_event(
+                    logger,
+                    40,
+                    "rate_limit_backend_unavailable",
+                    error_code=ErrorCode.SERVICE_UNAVAILABLE.value,
+                    error_type=type(exc).__name__,
+                )
+                if self._redis_required:
+                    return self._unavailable_response(request)
+            else:
+                if int(count) > self._limit:
+                    retry_after = max(1, int(60 - (time.time() % 60)))
+                    return self._limited_response(request, retry_after)
+                return await call_next(request)
+        elif self._redis_required:
+            return self._unavailable_response(request)
+
         now = time.monotonic()
         if now - self._last_cleanup >= 60:
             self._buckets = {identity: bucket for identity, bucket in self._buckets.items() if now - bucket[0] < 60}
             self._last_cleanup = now
 
-        identity = self._identity(request)
         window_start, count = self._buckets.get(identity, (now, 0))
         if now - window_start >= 60:
             window_start, count = now, 0
         if count >= self._limit:
-            req_id = getattr(request.state, "request_id", request_id_var.get(""))
-            endpoint = _endpoint_for_request(request)
-            RATE_LIMIT_429_TOTAL.labels(endpoint=endpoint).inc()
-            REQUESTS_TOTAL.labels(
-                endpoint=endpoint,
-                status="429",
-                error_code=ErrorCode.TOO_MANY_REQUESTS.value,
-            ).inc()
-            return ORJSONResponse(
-                status_code=429,
-                headers={"Retry-After": str(max(1, int(60 - (now - window_start)))), "X-Request-ID": req_id},
-                content={
-                    "request_id": req_id,
-                    "code": ErrorCode.TOO_MANY_REQUESTS.value,
-                    "message": "Per-credential request limit reached",
-                },
-            )
+            return self._limited_response(request, max(1, int(60 - (now - window_start))))
 
         self._buckets[identity] = (window_start, count + 1)
         return await call_next(request)
+
+    @staticmethod
+    def _limited_response(request: Request, retry_after: int) -> ORJSONResponse:
+        req_id = getattr(request.state, "request_id", request_id_var.get(""))
+        endpoint = _endpoint_for_request(request)
+        RATE_LIMIT_429_TOTAL.labels(endpoint=endpoint).inc()
+        REQUESTS_TOTAL.labels(
+            endpoint=endpoint,
+            status="429",
+            error_code=ErrorCode.TOO_MANY_REQUESTS.value,
+        ).inc()
+        return ORJSONResponse(
+            status_code=429,
+            headers={"Retry-After": str(retry_after), "X-Request-ID": req_id},
+            content={
+                "request_id": req_id,
+                "code": ErrorCode.TOO_MANY_REQUESTS.value,
+                "message": "Per-credential request limit reached",
+            },
+        )
+
+    @staticmethod
+    def _unavailable_response(request: Request) -> ORJSONResponse:
+        req_id = getattr(request.state, "request_id", request_id_var.get(""))
+        return ORJSONResponse(
+            status_code=503,
+            headers={"X-Request-ID": req_id},
+            content={
+                "request_id": req_id,
+                "code": ErrorCode.SERVICE_UNAVAILABLE.value,
+                "message": "Rate limiting backend is temporarily unavailable",
+            },
+        )

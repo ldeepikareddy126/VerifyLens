@@ -8,6 +8,7 @@ services:
     environment:
       VERIFYLENS_ENVIRONMENT: development
       VERIFYLENS_REDIS_URL: redis://redis:6379/0
+      VERIFYLENS_BATCH_USE_REDIS_STREAMS: "true"
       VERIFYLENS_MAX_CONCURRENT_REQUESTS: 4
       VERIFYLENS_OCR_USE_GPU: "false"
     read_only: true
@@ -27,11 +28,37 @@ services:
     networks:
       - verifylens-net
 
+  batch-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: ["python", "-m", "app.worker"]
+    environment:
+      VERIFYLENS_ENVIRONMENT: development
+      VERIFYLENS_REDIS_URL: redis://redis:6379/0
+      VERIFYLENS_BATCH_USE_REDIS_STREAMS: "true"
+      VERIFYLENS_OCR_USE_GPU: "false"
+      VERIFYLENS_MODEL_CACHE_DIR: /models/easyocr
+    read_only: true
+    tmpfs:
+      - /tmp:size=64M,noexec,nosuid
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      - redis
+    restart: unless-stopped
+    networks:
+      - verifylens-net
+
   redis:
     image: redis:7-alpine
     ports:
       - "6379:6379"
-    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
     networks:
       - verifylens-net
 
@@ -60,3 +87,6 @@ services:
 networks:
   verifylens-net:
     driver: bridge
+
+volumes:
+  redis-data:

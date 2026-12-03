@@ -31,6 +31,8 @@ docker compose up --build
 - Prometheus: `http://localhost:9090`
 - Grafana: `http://localhost:3000`
 
+The Compose profile enables Redis Streams, starts a separate batch worker, and persists the local Redis AOF in the `redis-data` volume. Production deployments must provide durable/TLS Redis and run the worker deployment; Redis persistence and the worker are not replaced by API-process background tasks.
+
 ## API Endpoints
 
 - `POST /api/v1/extract`: Synchronous extraction for 1-2 images (front/back) or PDF
@@ -47,9 +49,9 @@ docker compose up --build
 - Allowlist-only JSON logs: field values, filenames, and OCR text are never logged.
 - Aadhaar numbers are masked (`XXXX XXXX 1234`) by default unless the caller holds the `aadhaar:unmask` scope.
 - VerifyLens acts as a data processor; collecting user consent is the caller's responsibility.
-- Batch metadata and results are encrypted in Redis with the configured TTL; raw upload bytes are never stored there.
+- Batch metadata, results, and queued upload payloads are Fernet-encrypted in Redis with the configured TTL; Redis Stream entries contain only job IDs.
 - Batch status and deletion are limited to the authenticated job owner; idempotency keys are scoped to that owner.
-- Production requires API/JWT credentials, a 32-character batch encryption key, and a TLS-enabled Redis URL (`rediss://`). The Kubernetes Deployment expects these as keys in the externally provisioned `verifylens-secrets` Secret.
+- Production requires API/JWT credentials, a 32-character batch encryption key, a TLS-enabled Redis URL (`rediss://`), and `VERIFYLENS_BATCH_USE_REDIS_STREAMS=true`. Deploy the API and `deploy/k8s/batch-worker.yaml` with the externally provisioned `verifylens-secrets` Secret.
 - Generate a production batch key with `python -c "import secrets; print(secrets.token_urlsafe(32))"` and store it in a secret manager; do not commit it.
 - Rate limiting is applied per credential; `/metrics` also requires authentication when production credentials are enabled.
 
@@ -70,6 +72,23 @@ python -m training.dataset --output data/synthetic --manifest-output training/da
 The generator writes clean, mild, moderate, and severe image variants with per-image field and OCR-text ground truth, template-specific label wording, and a SHA-256 manifest. Identity and template IDs are disjoint across train, dev, test, and adversarial splits; adversarial images contain intentionally invalid identifiers. Generated images and labels are ignored by Git in the root `data/` directory and must not be committed. The manifest contains hashes and split metadata, not field values. Fonts and their SIL Open Font License notices are in `training/fonts/`. This synthetic corpus is development/evaluation scaffolding, not real-document evidence and not sufficient to establish SRS accuracy targets.
 
 For properly shaped Devanagari text, run the generator with a Pillow build that has libraqm enabled; the manifest records whether that renderer feature was available.
+
+Generate deterministic, identity-disjoint synthetic spaCy NER splits and train a local experiment with:
+
+```bash
+python -m training.ner_data_prep --output data/ner --seed 42
+python -m training.train_ner --train data/ner/train.spacy --dev data/ner/dev.spacy --output models/ner
+```
+
+`data/ner/ner-dataset-manifest.json` records split seeds, sample counts, supported labels, spaCy version, and SHA-256 digests for every DocBin. These generated examples are synthetic scaffolding only; the resulting model is not a production artifact and does not establish per-label quality or any SRS acceptance target.
+
+Evaluate exact-span per-label metrics against the frozen test split with:
+
+```bash
+python -m eval.evaluate_ner --model models/ner/model-best --dataset data/ner --split test
+```
+
+The evaluator verifies the split hash before scoring and marks synthetic reports as synthetic-only.
 
 Run the paired baseline only after EasyOCR model weights have been installed in a local cache; inference disables model downloads, and the repository does not bundle model weights. The default evaluates the dev split. The frozen test split requires the explicit `--open-test-set` gate:
 

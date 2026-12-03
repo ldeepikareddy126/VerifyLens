@@ -48,7 +48,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     rules_config = load_rules(settings.RULES_DIR)
     app.state.rules = rules_config
 
-    # Redis stores batch metadata and results; raw uploads remain in process memory only.
+    # Redis stores encrypted, TTL-bound batch payloads, metadata, and results.
     app.state.redis = None
     app.state.batch_store = None
     try:
@@ -56,7 +56,16 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
         from app.api.batch_store import RedisBatchStore
 
-        app.state.redis = Redis.from_url(settings.REDIS_URL, decode_responses=True)
+        redis_kwargs: dict[str, object] = {"decode_responses": True}
+        if settings.REDIS_URL.startswith("rediss://"):
+            if settings.REDIS_SSL_CA_CERTS:
+                redis_kwargs["ssl_ca_certs"] = settings.REDIS_SSL_CA_CERTS
+            if settings.REDIS_SSL_CERTFILE:
+                redis_kwargs["ssl_certfile"] = settings.REDIS_SSL_CERTFILE
+            if settings.REDIS_SSL_KEYFILE:
+                redis_kwargs["ssl_keyfile"] = settings.REDIS_SSL_KEYFILE
+
+        app.state.redis = Redis.from_url(settings.REDIS_URL, **redis_kwargs)  # type: ignore[arg-type]
         encryption_key = settings.BATCH_ENCRYPTION_KEY or "verifylens-local-development-only"
         app.state.batch_store = RedisBatchStore(app.state.redis, encryption_key)
     except ImportError:
@@ -79,12 +88,15 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         )
         app.state.active_profile = ocr_engine.get_profile()
     except Exception as exc:
+        error_details: dict[str, str | int] = {"error_type": type(exc).__name__}
+        if isinstance(exc, OSError) and exc.errno is not None:
+            error_details["error_errno"] = exc.errno
         log_event(
             logger,
             40,
             "ocr_engine_load_warning",
             error_code="OCR_INIT_DEGRADED",
-            error_type=type(exc).__name__,
+            **error_details,
         )
         # Keep engine reference; readiness reflects whether models loaded
         app.state.ocr_load_error = str(exc)
